@@ -1,13 +1,13 @@
 "use client";
+import {Preferences,Goal,useExperience} from "./Experience";
 import React, { useState, useEffect, useRef } from "react";
 import {
-  LayoutDashboard,
+  Moon, Sun, Target, LayoutDashboard,
   UsersRound,
   Columns3,
   MessageSquareText,
   SlidersHorizontal,
   Sparkles,
-  ChartPie,
   Search,
   Bell,
   ChevronDown,
@@ -30,9 +30,8 @@ import {
   type Customer,
   type Workspace,
   type Stage,
-  type Rules,
-  blank,
-  isoDay,
+  isOpen, priority, blank,
+  isoDay, shift,
   relative,
   score,
   classify,
@@ -156,7 +155,17 @@ function Wave() {
     </svg>
   );
 }
+function NovaLogo({ size, label }: { size: number; label?: string }) {
+  return (
+    <svg width={size} height={size} role={label ? "img" : undefined}
+      aria-label={label} aria-hidden={label ? undefined : true} style={{flexShrink: 0}}>
+      <image href="/favicon.svg" width={size} height={size} />
+    </svg>
+  );
+}
+
 function initialPage() {
+  if (typeof window === "undefined") return "Dashboard";
   const route = location.hash.slice(1).replaceAll("%20", " ");
   return pages.some((p) => p.name === route) ? route : "Dashboard";
 }
@@ -165,7 +174,7 @@ export default function CRM() {
     [busy, setBusy] = useState(false);
   const [error, fail] = useState(""),
     [toast, say] = useState(""),
-    [page, setPage] = useState("Dashboard");
+    [page, setPage] = useState(initialPage);
   const [sheet, show] = useState(""),
     [contact, setContact] = useState<{
       c: Customer;
@@ -177,11 +186,11 @@ export default function CRM() {
   const [nav, menu] = useState(false),
     [narrow, collapse] = useState(false),
     [q, setQ] = useState("");
+  const ui=useExperience(page,!!data);
   const searchInput = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
   useEffect(() => {
     let active = true;
-    setPage(initialPage());
     loadData()
       .then((x) => {
         if (active) setData(x);
@@ -252,7 +261,7 @@ export default function CRM() {
   if (!data)
     return (
       <div className="loading">
-        <img src="/favicon.svg" width="54" alt="Nova CRM" />
+        <NovaLogo size={54} label="Nova CRM" />
         {error ? (
           <>
             <p>{error}</p>
@@ -262,7 +271,7 @@ export default function CRM() {
           </>
         ) : (
           <>
-            <LoaderCircle className="spin" />
+            <div className="ghost" aria-hidden><i/><i/><i/></div>
             Loading your workspace…
           </>
         )}
@@ -270,8 +279,13 @@ export default function CRM() {
     );
   const { customers, rules } = data;
   const due = customers
-    .filter((c) => c.follow_up && c.follow_up <= isoDay())
+    .filter((c) => c.follow_up && c.follow_up <= ui.day)
     .sort((a, b) => a.follow_up!.localeCompare(b.follow_up!));
+  const ranked = priority(customers.filter(isOpen), rules);
+  const stale = ranked.filter(c=>c.last_contact && c.last_contact<=shift(ui.day,-14));
+  const hot = ranked.filter(c => score(c,rules).total >= 80);
+  const pending = ranked.filter(c => !c.follow_up);
+  const queue = sheet === "High scores" ? hot : pending;
   const active = pages.find((p) => p.name === page)!;
   async function commit(next: Workspace, message: string) {
     if (lock.current) return;
@@ -281,7 +295,11 @@ export default function CRM() {
     try {
       const result = await request(next);
       setData({ ...next, revision: result.revision });
-      say(message);
+      const changed=next.customers.find(c=>customers.find(old=>old.id===c.id)!==c);
+      const previous=customers.find(c=>c.id===changed?.id);
+      const won=changed?.stage==="Won" && previous?.stage!=="Won" && message!=="Demo data restored";
+      ui.record(message==="Demo data restored"?message:changed?changed.name+" · "+(previous&&previous.stage!==changed.stage?previous.stage+" → "+changed.stage:message):message);
+      say(won?"Deal won! "+changed.name:message);
       setContact(null);
       show("");
       if (message === "Demo data restored") {
@@ -336,7 +354,7 @@ export default function CRM() {
       {nav && <div className="scrim" onClick={() => menu(false)} />}
       <aside className="sidebar" aria-label="Workspace navigation">
         <div className="brand">
-          <img src="/favicon.svg" width="38" height="38" alt="" />
+          <NovaLogo size={38} />
           <span>
             Nova<span>CRM</span>
           </span>
@@ -408,6 +426,7 @@ export default function CRM() {
               <kbd>Ctrl K</kbd>
             </button>
             <div className="rightTools">
+              <button className="icon night" aria-label="Toggle dark mode" title="Toggle theme" onClick={()=>ui.change({theme:document.documentElement.dataset.theme==="dark"?"Light":"Dark"})}><Moon size={19}/><Sun size={19}/></button>
               {busy && <LoaderCircle className="spin" size={17} />}
               <button className="aiPill" onClick={() => modal("AI")}>
                 <Sparkles size={16} />
@@ -419,7 +438,7 @@ export default function CRM() {
                 onClick={() => modal("Notifications")}
               >
                 <Bell size={20} />
-                {due.length > 0 && <i />}
+                {ui.prefs.reminders && due.length > 0 && <i />}
               </button>
               <div className="divider" />
               <button
@@ -434,7 +453,7 @@ export default function CRM() {
             </div>
           </div>
         </header>
-        <main>
+        <main key={page}>
           <div className="heading">
             <div>
               <h1>{active.name}</h1>
@@ -461,7 +480,15 @@ export default function CRM() {
               )}
             </div>
           </div>
-          {page === "Dashboard" && <Dashboard {...shared} go={go} filter={(s) => go("Customers", s)} />}
+          {page === "Dashboard" && (
+            <section className="focusBar" aria-label="Sales priorities">
+              <strong><Target size={19}/> Sales focus</strong>
+              <button onClick={()=>modal("Notifications")}><b>{due.length}</b>Due now</button>
+              <button onClick={()=>modal("High scores")}><b>{hot.length}</b>Score 80+</button>
+              <button onClick={()=>modal("Unscheduled")}><b>{pending.length}</b>No follow-up</button>
+            </section>
+          )}
+          {page === "Dashboard" && <Dashboard {...shared} goal={<Goal ui={ui} customers={customers} edit={()=>modal("Target")} />} go={go} filter={(s) => go("Customers", s)} />}
           {page === "Customers" && (
             <Customers
               {...shared}
@@ -529,6 +556,11 @@ export default function CRM() {
                 }}
               />
             </div>
+            {sheet === "Search" && !q.trim() && <div className="shortcuts">
+              <button onClick={()=>add()}><Plus/>Add customer</button>
+              <button onClick={()=>modal("Schedule")}><CalendarDays/>Schedule</button>
+              <button onClick={()=>go("Pipeline")}><Columns3/>Pipeline</button>
+            </div>}
             <div className="results">
               {results.slice(0, 10).map((c) => (
                 <button key={c.id} onClick={() => open(c, sheet === "Schedule" ? "follow" : "details")}>
@@ -546,10 +578,31 @@ export default function CRM() {
           </div>
         </Modal>
       )}
+      {(sheet === "High scores" || sheet === "Unscheduled") && (
+        <Modal title={sheet === "High scores" ? "Top leads" : "Missing follow-ups"}
+          sub={sheet === "High scores" ? "Open deals with a lead score of 80 or more." : "Open deals without a follow-up date, ranked by lead score."}
+          onClose={close}>
+          <div className="body stack">
+            <div className="results">
+              {queue.map(c => <button key={c.id} onClick={()=>open(c,sheet==="High scores"?"details":"follow")}>
+                <Contact c={c}/><b>{score(c,rules).total}/100</b>
+              </button>)}
+              {!queue.length && <p>No matching open deals.</p>}
+            </div>
+            <button className="textLink" onClick={()=>go("Pipeline")}>View pipeline</button>
+          </div>
+        </Modal>
+      )}
+      {sheet === "Target" && <Modal title="Monthly sales target" sub="Based on deals won this calendar month. Saved in this browser." onClose={close}>
+        <form className="body stack" onSubmit={e=>{e.preventDefault();ui.change({target:Number(new FormData(e.currentTarget).get("amount"))});close()}}>
+        <label>Target in ₹ <input name="amount" type="number" required min="1" max="999999999999" defaultValue={ui.prefs.target}/></label>
+        <button className="btn primary">Save target</button></form></Modal>}
+      {sheet === "Inactive" && <Modal title="Inactive leads" sub="Open deals with no contact for at least 14 days." onClose={close}>
+        <div className="body results">{stale.map(c=><button key={c.id} onClick={()=>open(c,"follow")}><Contact c={c}/><span>{relative(c.last_contact)}</span></button>)}</div></Modal>}
       {sheet === "Notifications" && (
         <Modal
-          title="Follow-ups due"
-          sub={due.length + " customers need your attention"}
+          title="Notifications"
+          sub={due.length + " due · "+due.filter(c=>c.follow_up!<ui.day).length+" overdue"}
           onClose={close}
         >
           <div className="body stack">
@@ -565,6 +618,10 @@ export default function CRM() {
             <button className="textLink" onClick={() => go("Follow-ups")}>
               View all follow-ups
             </button>
+            {stale.length>0 && <button className="btn" onClick={()=>modal("Inactive")}>{stale.length} inactive leads · Review</button>}
+            <strong>Recent activity · This session</strong>
+            {ui.events.length===0 && <p>Saved changes will appear here.</p>}
+            {ui.events.map((event,i)=><p key={i}>{event}</p>)}
           </div>
         </Modal>
       )}
@@ -619,6 +676,7 @@ export default function CRM() {
       {sheet === "Settings" && (
         <Modal title="Workspace settings" onClose={close}>
           <div className="body stack">
+            <Preferences {...ui}/>
             <div className="split">
               <strong>Nova · Demo workspace</strong>
               <span className="saved">
@@ -693,6 +751,7 @@ export default function CRM() {
       {toast && (
         <div role="status" className="toast">
           <Check size={17} />
+          {toast.startsWith("Deal won!") && <span className="burst" aria-hidden>{Array.from({length:12},(_,i)=><i key={i} style={{transform:"rotate("+i*30+"deg) translateY(-60px)"}}/>)}</span>}
           {toast}
         </div>
       )}

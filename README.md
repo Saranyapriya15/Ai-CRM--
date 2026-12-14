@@ -18,3 +18,5 @@ Keep this demo on private hosting. A maximum of 500 records and 1.5 MB per works
 
 This archive includes the deployed React application, hosted workspace API, D1 schema and migrations. The private deployment ID has been removed from the hosting manifest. The source includes no live records, Git history or credentials. The hosted API relies on authentication via the hosting platform. Keep the development server on loopback. For a conventional Python backend, start with the separate React and Django project.
 ![NovaCRM dashboard](docs/scrnshot/dashboard.png)
+# 🎬 Project Demo
+[▶ Watch NovaCRM Demo](docs/NovaCRM.mp4)

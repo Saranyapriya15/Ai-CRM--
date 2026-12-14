@@ -7,7 +7,6 @@ import {
   Trash2,
   RotateCcw,
   CalendarCheck,
-  CalendarClock,
 } from "lucide-react";
 import {
   stages,
@@ -280,6 +279,9 @@ export function Editor({ c, rules, mode, close, save, remove, goRules, busy, cus
             )
           )
             return setError("This email is already in use.");
+          const number=form.phone.replace(/\D/g,"").replace(/^(?:91|0)(?=\d{10}$)/,"");
+          if(number.length>=7 && customers.some(x=>x.id!==form.id && x.phone.replace(/\D/g,"").replace(/^(?:91|0)(?=\d{10}$)/,"")===number))
+            return setError("This phone number is already in use.");
           save(
             { ...form, name: form.name.trim(), email: form.email.trim(), company: form.company.trim() },
             isNew ? "Customer added" : "Customer updated",

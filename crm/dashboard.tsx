@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import {Counter} from "./Experience";
+import { useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -6,7 +7,6 @@ import {
   Trophy,
   Target,
   IndianRupee,
-  CalendarDays,
 } from "lucide-react";
 import {
   stages,
@@ -156,7 +156,7 @@ function Metrics({ customers, rules, today }: { customers: Customer[]; rules: Ru
               {label}
             </div>
             <div className="stat">
-              {format(now)}
+              <Counter value={now} format={format}/>
               {index === 3 && <small>/100</small>}
             </div>
             <div className="delta">
@@ -261,7 +261,7 @@ function Revenue({ customers, today }: { customers: Customer[]; today: string })
             );
           }}
         >
-          <svg viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden>
+          <svg key={days} viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden>
             <defs>
               <linearGradient id="violet" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" stopColor="#7159ff" stopOpacity=".24" />
@@ -342,7 +342,6 @@ export function Donut({
 }) {
   const [focus, set] = useState<number | null>(null);
   const sum = values.reduce((v, x) => v + x.n, 0);
-  let offset = 0;
   return (
     <div className="donutWrap">
       <div className="donut">
@@ -357,8 +356,7 @@ export function Donut({
           />
           {values.map(({ name, color, n, onClick }, i) => {
             const length = sum ? (100 * n) / sum : 0,
-              start = offset;
-            offset += length;
+              start = sum ? (100 * values.slice(0, i).reduce((v, x) => v + x.n, 0)) / sum : 0;
             const gap = length < 100 ? Math.min(0.79, length / 3) : 0;
             return (
               n > 0 && (
@@ -406,6 +404,7 @@ export function Donut({
   );
 }
 export default function Dashboard({
+  goal,
   customers,
   rules,
   open,
@@ -415,6 +414,7 @@ export default function Dashboard({
   customers: Customer[];
   rules: Rules;
   open: Open;
+  goal: React.ReactNode;
   go: (p: string) => void;
   filter: (s: Stage | "Open") => void;
 }) {
@@ -443,6 +443,7 @@ export default function Dashboard({
           <Donut values={values} caption="Open deals" />
         </section>
       </div>
+      {goal}
       <section className="panel">
         <div className="panelTop">
           <h2>Top leads</h2>

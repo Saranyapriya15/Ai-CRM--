@@ -6,11 +6,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
-  CalendarCheck,
   CalendarDays,
   SlidersHorizontal,
   Check,
-  Mail,
 } from "lucide-react";
 import {
   type Customer,
@@ -24,13 +22,12 @@ import {
   score,
   classify,
   money,
-  compact,
   totalValue,
   move,
   isoDay,
   relative,
 } from "./model";
-import { Table, Contact, Select, Pager, Score, Mood, StageTag, type Open } from "./widgets";
+import { Table, Contact, Select, Pager, Score, Mood, type Open } from "./widgets";
 import { Donut } from "./dashboard";
 
 type Props = { customers: Customer[]; rules: Rules; open: Open };
@@ -166,7 +163,7 @@ export function Pipeline({
   function advance(dir: number) {
     const el = board.current;
     if (el)
-      el.scrollBy({ left: dir * ((el.firstElementChild?.clientWidth ?? 260) + 17), behavior: "smooth" });
+      el.scrollBy({ left: dir * ((el.firstElementChild?.clientWidth ?? 260) + 17), behavior: document.documentElement.dataset.motion==="no" || matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }
   useEffect(() => {
     const el = board.current;
@@ -190,7 +187,7 @@ export function Pipeline({
         const r = dest.getBoundingClientRect(),
           box = el.getBoundingClientRect();
         if (r.right > box.right || r.left < box.left)
-          el.scrollBy({ left: r.left - box.left, behavior: "smooth" });
+          el.scrollBy({ left: r.left - box.left, behavior: document.documentElement.dataset.motion==="no" || matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
       }
     }
     setDrag(null);
